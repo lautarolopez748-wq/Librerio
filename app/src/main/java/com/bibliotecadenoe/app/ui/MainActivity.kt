@@ -23,6 +23,7 @@ import com.bibliotecadenoe.app.BuildConfig
 import com.bibliotecadenoe.app.R
 import com.bibliotecadenoe.app.data.Book
 import com.bibliotecadenoe.app.data.BookRepository
+import com.bibliotecadenoe.app.data.GutenbergRepository
 import com.bibliotecadenoe.app.data.LectulandiaRepository
 import com.bibliotecadenoe.app.data.UpdateChecker
 import com.bibliotecadenoe.app.data.UpdateInfo
@@ -236,14 +237,24 @@ class MainActivity : AppCompatActivity() {
                         } else emptyList()
                     }
 
+                    val gutDeferred = async {
+                        if (reset && !query.isNullOrBlank()) {
+                            withTimeoutOrNull(8000) {
+                                runCatching { GutenbergRepository.search(query) }.getOrElse { emptyList() }
+                            } ?: emptyList()
+                        } else emptyList()
+                    }
+
                     val blog = blogDeferred.await()
                     val lectu = lectuDeferred.await()
                     val zlib = zlibDeferred.await()
+                    val gut = gutDeferred.await()
 
                     val list = mutableListOf<Book>()
                     // When searching, show blog + external results together.
                     if (!query.isNullOrBlank()) {
                         list.addAll(lectu)
+                        list.addAll(gut)
                         list.addAll(zlib)
                     }
                     if (blog != null) list.addAll(blog.books)
