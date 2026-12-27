@@ -75,10 +75,10 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="18dp"
-                        android:fontFamily="@font/fraunces"
                         android:gravity="center"
                         android:textColor="@color/black"
                         android:textSize="24sp"
+                        android:fontFamily="@font/fraunces"
                         android:textStyle="bold"
                         tools:text="Hermanos Hidalgo | Ariana Godoy" />
 
