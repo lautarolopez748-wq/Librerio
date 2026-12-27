@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -30,8 +33,26 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug
 
+      - name: Prepare APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk dist/BibliotecaDeNoe-debug.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: BibliotecaDeNoe-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: dist/BibliotecaDeNoe-debug.apk
+
+      - name: Publish latest release
+        uses: ncipollo/release-action@v1
+        with:
+          tag: latest
+          name: "Biblioteca de Noe (última versión)"
+          artifacts: "dist/BibliotecaDeNoe-debug.apk"
+          allowUpdates: true
+          replacesArtifacts: true
+          makeLatest: true
+          body: |
+            APK debug generado automáticamente desde `main`.
+            Descargá `BibliotecaDeNoe-debug.apk` e instalalo en tu teléfono (Android 7.0+).
