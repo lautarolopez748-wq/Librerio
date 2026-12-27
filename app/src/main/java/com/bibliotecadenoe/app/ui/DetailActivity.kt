@@ -23,6 +23,7 @@ import coil.load
 import com.bibliotecadenoe.app.R
 import com.bibliotecadenoe.app.data.DriveFile
 import com.bibliotecadenoe.app.data.DriveUtils
+import com.bibliotecadenoe.app.data.LectulandiaRepository
 import com.bibliotecadenoe.app.databinding.ActivityDetailBinding
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
@@ -92,7 +93,7 @@ class DetailActivity : AppCompatActivity() {
             binding.detailCategories.addView(chip)
         }
 
-        renderDownloads(downloadUrls, downloadLabels, title)
+        renderDownloads(downloadUrls, downloadLabels, title, postUrl)
 
         binding.detailTitle.setOnLongClickListener {
             if (postUrl.isNotBlank()) {
@@ -107,8 +108,17 @@ class DetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderDownloads(urls: List<String>, labels: List<String>, bookTitle: String) {
+    private fun renderDownloads(urls: List<String>, labels: List<String>, bookTitle: String, postUrl: String) {
         binding.downloadContainer.removeAllViews()
+
+        if (urls.isEmpty() && postUrl.contains("lectulandia.com")) {
+            resolveLectulandia(postUrl, bookTitle)
+            return
+        }
+        if (urls.isEmpty() && isZlibUrl(postUrl)) {
+            resolveZlib(postUrl, bookTitle)
+            return
+        }
 
         if (urls.isEmpty()) {
             binding.noDownloadText.text = getString(R.string.no_download)
@@ -126,46 +136,121 @@ class DetailActivity : AppCompatActivity() {
             withContext(Dispatchers.IO) {
                 for ((index, url) in urls.withIndex()) {
                     val label = labels.getOrNull(index).orEmpty().ifBlank { bookTitle.ifBlank { "Libro" } }
-                    if (DriveUtils.isDriveUrl(url)) {
-                        try {
-                            val resolved = DriveUtils.resolve(url)
-                            if (resolved.isNotEmpty()) {
-                                files.addAll(resolved)
-                            } else {
-                                val fileId = DriveUtils.extractFileId(url)
-                                if (fileId != null) {
-                                    files.add(DriveFile(fileId, label, DriveUtils.directDownloadUrl(fileId)))
-                                }
-                            }
-                        } catch (_: Exception) {
-                            val fileId = DriveUtils.extractFileId(url)
-                            if (fileId != null && !DriveUtils.isFolderUrl(url)) {
-                                files.add(DriveFile(fileId, label, DriveUtils.directDownloadUrl(fileId)))
-                            }
-                        }
-                    } else {
-                        // Non-Drive: try direct download with a reasonable name
-                        val name = guessFileName(url, label, bookTitle)
-                        files.add(DriveFile(id = url, name = name, downloadUrl = url))
-                    }
+                    collectResolvedFiles(url, label, bookTitle, files)
                 }
             }
 
-            binding.downloadProgress.visibility = View.GONE
-            binding.downloadContainer.removeAllViews()
+            showResolvedFiles(files)
+        }
+    }
 
-            if (files.isEmpty()) {
-                binding.noDownloadText.text = getString(R.string.no_files_found)
-                binding.noDownloadText.visibility = View.VISIBLE
-                return@launch
+    private fun resolveLectulandia(postUrl: String, bookTitle: String) {
+        binding.downloadProgress.visibility = View.VISIBLE
+        binding.noDownloadText.text = getString(R.string.resolving_links)
+        binding.noDownloadText.visibility = View.VISIBLE
+
+        lifecycleScope.launch {
+            val files = mutableListOf<DriveFile>()
+            try {
+                val detail = withContext(Dispatchers.IO) { LectulandiaRepository.fetchBookDetail(postUrl) }
+                if (detail.description.isNotBlank()) {
+                    binding.detailDescription.text = detail.description
+                }
+                if (detail.coverUrl.isNotBlank()) {
+                    binding.detailCover.load(detail.coverUrl) {
+                        crossfade(true)
+                        placeholder(R.drawable.cover_placeholder)
+                        error(R.drawable.cover_placeholder)
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    for (link in detail.downloadLinks) {
+                        collectResolvedFiles(link.url, link.label, bookTitle, files)
+                    }
+                }
+            } catch (_: Exception) {
+                // fall through to empty state
             }
+            showResolvedFiles(files)
+        }
+    }
 
-            binding.noDownloadText.visibility = View.GONE
+    private fun resolveZlib(postUrl: String, bookTitle: String) {
+        binding.downloadProgress.visibility = View.VISIBLE
+        binding.noDownloadText.text = getString(R.string.resolving_links)
+        binding.noDownloadText.visibility = View.VISIBLE
 
-            val unique = files.distinctBy { it.downloadUrl }
-            for (file in unique) {
-                binding.downloadContainer.addView(createFileRow(file))
+        lifecycleScope.launch {
+            val files = mutableListOf<DriveFile>()
+            try {
+                val detail = withContext(Dispatchers.IO) { com.bibliotecadenoe.app.data.ZLibRepository.fetchBookDetail(postUrl) }
+                if (detail.description.isNotBlank()) {
+                    binding.detailDescription.text = detail.description
+                }
+                if (detail.coverUrl.isNotBlank()) {
+                    binding.detailCover.load(detail.coverUrl) {
+                        crossfade(true)
+                        placeholder(R.drawable.cover_placeholder)
+                        error(R.drawable.cover_placeholder)
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    for (link in detail.downloadLinks) {
+                        collectResolvedFiles(link.url, link.label, bookTitle, files)
+                    }
+                }
+            } catch (_: Exception) {
             }
+            showResolvedFiles(files)
+        }
+    }
+
+    private fun isZlibUrl(url: String): Boolean {
+        val u = url.lowercase()
+        return u.contains("z-lib") || u.contains("z-library") || u.contains("zlib")
+    }
+
+    private fun collectResolvedFiles(url: String, label: String, bookTitle: String, out: MutableList<DriveFile>) {
+        if (DriveUtils.isDriveUrl(url)) {
+            try {
+                val resolved = DriveUtils.resolve(url)
+                if (resolved.isNotEmpty()) {
+                    out.addAll(resolved)
+                    return
+                }
+                val fileId = DriveUtils.extractFileId(url)
+                if (fileId != null) {
+                    out.add(DriveFile(fileId, label, DriveUtils.directDownloadUrl(fileId)))
+                    return
+                }
+            } catch (_: Exception) {
+                val fileId = DriveUtils.extractFileId(url)
+                if (fileId != null && !DriveUtils.isFolderUrl(url)) {
+                    out.add(DriveFile(fileId, label, DriveUtils.directDownloadUrl(fileId)))
+                    return
+                }
+            }
+        }
+
+        // Direct/other URL: download directly in-app.
+        val name = guessFileName(url, label, bookTitle)
+        out.add(DriveFile(id = url, name = name, downloadUrl = url))
+    }
+
+    private fun showResolvedFiles(files: List<DriveFile>) {
+        binding.downloadProgress.visibility = View.GONE
+        binding.downloadContainer.removeAllViews()
+
+        if (files.isEmpty()) {
+            binding.noDownloadText.text = getString(R.string.no_files_found)
+            binding.noDownloadText.visibility = View.VISIBLE
+            return
+        }
+
+        binding.noDownloadText.visibility = View.GONE
+        val unique = files.distinctBy { it.downloadUrl }
+        for (file in unique) {
+            binding.downloadContainer.addView(createFileRow(file))
         }
     }
 
@@ -275,19 +360,15 @@ class DetailActivity : AppCompatActivity() {
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
                 .addRequestHeader("User-Agent", "Mozilla/5.0")
-
             val lower = safeName.lowercase()
             when {
                 lower.endsWith(".pdf") -> request.setMimeType("application/pdf")
                 lower.endsWith(".epub") -> request.setMimeType("application/epub+zip")
                 lower.endsWith(".mobi") -> request.setMimeType("application/x-mobipocket-ebook")
             }
-
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
-
             val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
             dm.enqueue(request)
-
             Toast.makeText(this, getString(R.string.download_started, safeName), Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, getString(R.string.download_failed) + ": ${e.message}", Toast.LENGTH_LONG).show()
