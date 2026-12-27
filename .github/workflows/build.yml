@@ -36,20 +36,20 @@ jobs:
       - name: Prepare APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/*.apk dist/BibliotecaDeNoe-debug.apk
+          cp app/build/outputs/apk/debug/*.apk dist/Librerio-debug.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BibliotecaDeNoe-debug-apk
-          path: dist/BibliotecaDeNoe-debug.apk
+          name: Librerio-debug-apk
+          path: dist/Librerio-debug.apk
 
       - name: Publish latest release
         uses: ncipollo/release-action@v1
         with:
           tag: latest
-          name: "Biblioteca de Noe (última versión)"
-          artifacts: "dist/BibliotecaDeNoe-debug.apk"
+          name: "Librerio (última versión)"
+          artifacts: "dist/Librerio-debug.apk"
           allowUpdates: true
           replacesArtifacts: true
           makeLatest: true
