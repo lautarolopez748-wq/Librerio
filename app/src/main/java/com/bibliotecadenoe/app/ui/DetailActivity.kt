@@ -95,6 +95,34 @@ class DetailActivity : AppCompatActivity() {
 
         renderDownloads(downloadUrls, downloadLabels, title, postUrl)
 
+        val currentBook = com.bibliotecadenoe.app.data.Book(
+            id = postUrl.substringAfterLast('/').removeSuffix(".html"),
+            title = title,
+            author = "",
+            coverUrl = cover,
+            description = description,
+            downloadLinks = downloadUrls.mapIndexed { i, u ->
+                com.bibliotecadenoe.app.data.DownloadLink(u, downloadLabels.getOrNull(i).orEmpty())
+            },
+            categories = categories,
+            published = date,
+            postUrl = postUrl
+        )
+        fun refreshFav() {
+            val fav = com.bibliotecadenoe.app.data.FavoritesStore.isFavorite(this, currentBook)
+            binding.favoriteButton.text = if (fav) "Quitar de mi estantería" else "Guardar en mi estantería"
+        }
+        refreshFav()
+        binding.favoriteButton.setOnClickListener {
+            val nowFav = com.bibliotecadenoe.app.data.FavoritesStore.toggle(this, currentBook)
+            refreshFav()
+            android.widget.Toast.makeText(
+                this,
+                if (nowFav) "Guardado en tu estantería" else "Quitado de tu estantería",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
+
         binding.detailTitle.setOnLongClickListener {
             if (postUrl.isNotBlank()) {
                 val share = Intent(Intent.ACTION_SEND).apply {

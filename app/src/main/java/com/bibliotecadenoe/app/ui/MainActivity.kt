@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var adapter: BookAdapter
+    private lateinit var shelfAdapter: BookAdapter
 
     private var currentQuery: String? = null
     private var currentLabel: String? = null
@@ -74,8 +75,10 @@ class MainActivity : AppCompatActivity() {
         setSupportActionBar(binding.toolbar)
         setupCategories()
         setupList()
+        setupShelf()
         setupSearch()
         setupRefresh()
+        setupBottomNav()
 
         loadBooks(reset = true)
         checkForUpdates()
@@ -366,6 +369,54 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         } catch (e: Exception) {
             Toast.makeText(this, "No se pudo abrir el instalador: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun setupShelf() {
+        shelfAdapter = BookAdapter { book -> openDetail(book) }
+        binding.recyclerShelf.layoutManager = LinearLayoutManager(this)
+        binding.recyclerShelf.adapter = shelfAdapter
+    }
+
+    private fun setupBottomNav() {
+        binding.bottomNav.setOnItemSelectedListener { item ->
+            when (item.itemId) {
+                R.id.nav_search -> {
+                    showSearchSection()
+                    true
+                }
+                R.id.nav_shelf -> {
+                    showShelfSection()
+                    true
+                }
+                else -> false
+            }
+        }
+        binding.bottomNav.selectedItemId = R.id.nav_search
+    }
+
+    private fun showSearchSection() {
+        binding.searchSection.visibility = View.VISIBLE
+        binding.shelfSection.visibility = View.GONE
+    }
+
+    private fun showShelfSection() {
+        binding.searchSection.visibility = View.GONE
+        binding.shelfSection.visibility = View.VISIBLE
+        loadShelf()
+    }
+
+    private fun loadShelf() {
+        val favs = com.bibliotecadenoe.app.data.FavoritesStore.all(this)
+        shelfAdapter.clear()
+        shelfAdapter.submitList(favs, reset = true)
+        binding.shelfEmpty.visibility = if (favs.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (binding.shelfSection.visibility == View.VISIBLE) {
+            loadShelf()
         }
     }
 

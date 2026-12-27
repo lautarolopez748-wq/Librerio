@@ -90,6 +90,16 @@
                         android:textSize="13sp"
                         tools:text="20/05/2025" />
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/favoriteButton"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:layout_marginTop="12dp"
+                        android:text="Guardar en mi estantería"
+                        android:textAllCaps="false" />
+
                     <com.google.android.material.chip.ChipGroup
                         android:id="@+id/detailCategories"
                         android:layout_width="wrap_content"
