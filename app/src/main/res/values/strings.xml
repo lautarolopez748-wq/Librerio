@@ -14,4 +14,9 @@
     <string name="downloads">Descarga</string>
     <string name="share">Compartir</string>
     <string name="open_in_browser">Abrir en el navegador</string>
+    <string name="resolving_links">Buscando archivos de descarga…</string>
+    <string name="download_started">Descarga iniciada: %1$s</string>
+    <string name="download_failed">No se pudo iniciar la descarga</string>
+    <string name="storage_permission">Se necesita permiso de almacenamiento para descargar</string>
+    <string name="no_files_found">No se encontraron archivos en este enlace.</string>
 </resources>
