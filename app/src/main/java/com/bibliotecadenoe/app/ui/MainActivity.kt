@@ -131,7 +131,7 @@ class MainActivity : AppCompatActivity() {
                     openZlib(url, name)
                 }
             }
-            tag = url
+            button.tag = url
             binding.zlibMirrorContainer.addView(button)
         }
     }
