@@ -34,6 +34,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
@@ -218,13 +219,17 @@ class MainActivity : AppCompatActivity() {
 
                     val lectuDeferred = async {
                         if (reset && !query.isNullOrBlank()) {
-                            runCatching { LectulandiaRepository.search(query) }.getOrElse { emptyList() }
+                            withTimeoutOrNull(8000) {
+                                runCatching { LectulandiaRepository.search(query) }.getOrElse { emptyList() }
+                            } ?: emptyList()
                         } else emptyList()
                     }
 
                     val zlibDeferred = async {
                         if (reset && !query.isNullOrBlank()) {
-                            runCatching { ZLibRepository.search(query) }.getOrElse { emptyList() }
+                            withTimeoutOrNull(8000) {
+                                runCatching { ZLibRepository.search(query) }.getOrElse { emptyList() }
+                            } ?: emptyList()
                         } else emptyList()
                     }
 
@@ -269,6 +274,8 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     showEmpty(false)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (adapter.itemCount == 0) {
                     showEmpty(true, getString(R.string.error_loading) + "\n\n" + (e.message ?: ""))

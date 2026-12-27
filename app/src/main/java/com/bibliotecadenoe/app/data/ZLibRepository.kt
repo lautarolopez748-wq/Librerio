@@ -15,8 +15,8 @@ object ZLibRepository {
     )
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(7, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -24,26 +24,11 @@ object ZLibRepository {
         val q = URLEncoder.encode(query.trim(), "UTF-8")
         for (base in mirrors) {
             try {
-                val results = searchMirror(base, q)
-                if (results.isNotEmpty()) return results
-            } catch (_: Exception) {
-                // try next mirror
-            }
-        }
-        return emptyList()
-    }
-
-    private fun searchMirror(base: String, encodedQuery: String): List<Book> {
-        val urls = listOf(
-            "$base/s/$encodedQuery",
-            "$base/search?q=$encodedQuery"
-        )
-        for (url in urls) {
-            try {
-                val html = fetch(url)
+                val html = fetch("$base/s/$q")
                 val books = parseResults(html, base)
                 if (books.isNotEmpty()) return books
             } catch (_: Exception) {
+                // try next mirror
             }
         }
         return emptyList()
@@ -53,14 +38,12 @@ object ZLibRepository {
         val results = mutableListOf<Book>()
         val seen = mutableSetOf<String>()
 
-        // Common Z-Library patterns: book items with /book/ links
         val cardRegex = Regex(
             """<div[^>]*class="[^"]*(?:book-item|resItemBox|z-bookcard)[^"]*"[^>]*>(.*?)</div>\s*</div>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
         )
 
         val blocks = cardRegex.findAll(html).map { it.groupValues[1] }.toList().ifEmpty {
-            // Fallback: split around book links
             Regex("""<a[^>]+href="(/book/[^"]+)"[^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
                 .findAll(html).map { it.value }.toList()
         }
@@ -124,7 +107,6 @@ object ZLibRepository {
             }
         }
 
-        // fallback: any /dl/ link
         if (downloads.isEmpty()) {
             val dl2 = Regex("""href="(/dl/[^"]+)"""").findAll(html)
             for (m in dl2) {

@@ -168,6 +168,8 @@ class DetailActivity : AppCompatActivity() {
                         collectResolvedFiles(link.url, link.label, bookTitle, files)
                     }
                 }
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                throw _
             } catch (_: Exception) {
                 // fall through to empty state
             }
@@ -199,6 +201,8 @@ class DetailActivity : AppCompatActivity() {
                         collectResolvedFiles(link.url, link.label, bookTitle, files)
                     }
                 }
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                throw _
             } catch (_: Exception) {
             }
             showResolvedFiles(files)
