@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="green_700">#2E7D6B</color>
-    <color name="green_900">#1F5C4F</color>
-    <color name="green_100">#DCEFEA</color>
-    <color name="mint_50">#F4FAF8</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="black">#FF1A1A1A</color>
-    <color name="text_secondary">#6A6A6A</color>
-    <color name="surface">#FFFFFFFF</color>
-    <color name="chip_bg">#E8F3F0</color>
+    <color name="green_700">#1F4A3D</color>
+    <color name="green_900">#16362D</color>
+    <color name="green_100">#E7EFEA</color>
+    <color name="mint_50">#F5F0E6</color>
+    <color name="white">#FFFDF8</color>
+    <color name="black">#221B15</color>
+        <color name="text_secondary">#7C6E5F</color>
+    <color name="surface">#FFFDF8</color>
+    <color name="chip_bg">#ECE4D5</color>
+    <color name="accent">#B2452A</color>
+    <color name="accent_soft">#F3E3D8</color>
+    <color name="gold">#B8842C</color>
+    <color name="line">#1F221B15</color>
 </resources>
