@@ -16,8 +16,10 @@
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
+            android:layout_height="wrap_content"
             android:background="@color/mint_50"
+            android:paddingTop="8dp"
+            android:paddingBottom="4dp"
             app:navigationIcon="@android:drawable/ic_media_previous"
             app:navigationIconTint="@color/black"
             app:title="@string/app_name"
@@ -42,7 +44,7 @@
                 app:cardBackgroundColor="@color/white"
                 app:cardCornerRadius="24dp"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/chip_bg"
+                app:strokeColor="#DDD3C3"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -116,7 +118,7 @@
                 app:cardBackgroundColor="@color/white"
                 app:cardCornerRadius="24dp"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/chip_bg"
+                app:strokeColor="#DDD3C3"
                 app:strokeWidth="1dp">
 
                 <LinearLayout
@@ -177,7 +179,7 @@
                 app:cardBackgroundColor="@color/white"
                 app:cardCornerRadius="24dp"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/chip_bg"
+                app:strokeColor="#DDD3C3"
                 app:strokeWidth="1dp">
 
                 <LinearLayout

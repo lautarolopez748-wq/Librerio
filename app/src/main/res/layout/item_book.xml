@@ -9,7 +9,7 @@
     app:cardBackgroundColor="@color/white"
     app:cardCornerRadius="20dp"
     app:cardElevation="0dp"
-    app:strokeColor="@color/chip_bg"
+    app:strokeColor="#D9D0C1"
     app:strokeWidth="1dp">
 
     <LinearLayout
@@ -48,10 +48,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:fontFamily="@font/fraunces"
                 android:maxLines="3"
                 android:textColor="@color/black"
                 android:textSize="17sp"
+                android:fontFamily="@font/fraunces"
                 android:textStyle="bold"
                 tools:text="Hermanos Hidalgo | Ariana Godoy" />
 
@@ -64,7 +64,6 @@
                 android:maxLines="2"
                 android:textColor="@color/accent"
                 android:textSize="12sp"
-                android:textStyle="bold"
                 tools:text="Romance · Juvenil · Ficción" />
 
             <TextView
@@ -73,8 +72,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:ellipsize="end"
-                android:lineSpacingExtra="2dp"
                 android:maxLines="3"
+                android:lineSpacingExtra="2dp"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 tools:text="Raquel lleva toda la vida loca por Ares..." />
