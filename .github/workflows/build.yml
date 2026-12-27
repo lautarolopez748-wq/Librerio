@@ -31,7 +31,7 @@ jobs:
         run: yes | ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
 
       - name: Prepare APK
         run: |
@@ -55,5 +55,6 @@ jobs:
           makeLatest: true
           body: |
             APK debug generado automáticamente desde `main`.
-            Descargá `BibliotecaDeNoe-debug.apk` e instalalo en tu teléfono (Android 7.0+).
-
+            versionCode: ${{ github.run_number }}
+            versionName: 1.0.${{ github.run_number }}
+            Descargá `Librerio-debug.apk` e instalalo en tu teléfono (Android 7.0+).

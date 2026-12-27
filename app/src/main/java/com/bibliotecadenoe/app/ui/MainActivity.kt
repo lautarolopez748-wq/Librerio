@@ -1,19 +1,31 @@
 package com.bibliotecadenoe.app.ui
 
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.bibliotecadenoe.app.BuildConfig
 import com.bibliotecadenoe.app.R
 import com.bibliotecadenoe.app.data.Book
 import com.bibliotecadenoe.app.data.BookRepository
 import com.bibliotecadenoe.app.data.LectulandiaRepository
+import com.bibliotecadenoe.app.data.UpdateChecker
+import com.bibliotecadenoe.app.data.UpdateInfo
 import com.bibliotecadenoe.app.data.ZLibRepository
 import com.bibliotecadenoe.app.databinding.ActivityMainBinding
 import com.google.android.material.chip.Chip
@@ -22,6 +34,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -64,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         setupRefresh()
 
         loadBooks(reset = true)
+        checkForUpdates()
     }
 
     private fun setupList() {
@@ -114,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         val q = binding.searchInput.text?.toString()?.trim().orEmpty()
         currentQuery = q.ifBlank { null }
         loadBooks(reset = true)
+        checkForUpdates()
     }
 
     private fun setupCategories() {
@@ -275,6 +290,75 @@ class MainActivity : AppCompatActivity() {
             binding.emptyState.setOnClickListener { loadBooks(reset = true) }
         } else {
             binding.emptyState.setOnClickListener(null)
+        }
+    }
+
+    private fun checkForUpdates() {
+        lifecycleScope.launch {
+            val update = withContext(Dispatchers.IO) {
+                runCatching { UpdateChecker.check(BuildConfig.VERSION_CODE) }.getOrNull()
+            } ?: return@launch
+
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("Actualización disponible")
+                .setMessage("Hay una nueva versión de Librerio (${update.versionName}).\n\n¿Querés actualizar ahora?")
+                .setPositiveButton("Actualizar") { _, _ -> downloadAndInstallUpdate(update) }
+                .setNegativeButton("Más tarde", null)
+                .show()
+        }
+    }
+
+    private fun downloadAndInstallUpdate(update: UpdateInfo) {
+        try {
+            val fileName = "Librerio-update-${update.versionName}.apk"
+            val destination = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), fileName)
+            if (destination.exists()) destination.delete()
+
+            val request = DownloadManager.Request(Uri.parse(update.downloadUrl))
+                .setTitle("Actualizando Librerio")
+                .setDescription("Descargando versión ${update.versionName}")
+                .setMimeType("application/vnd.android.package-archive")
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, fileName)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val downloadId = dm.enqueue(request)
+            Toast.makeText(this, "Descargando actualización...", Toast.LENGTH_SHORT).show()
+
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: return
+                    if (id != downloadId) return
+                    runCatching { unregisterReceiver(this) }
+                    installApk(destination)
+                }
+            }
+
+            val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, filter)
+            }
+        } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo actualizar: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun installApk(file: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(this, "No se pudo abrir el instalador: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
