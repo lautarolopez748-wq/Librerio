@@ -1,11 +1,15 @@
 package com.bibliotecadenoe.app.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -14,11 +18,13 @@ import com.bibliotecadenoe.app.R
 import com.bibliotecadenoe.app.data.Book
 import com.bibliotecadenoe.app.data.BookRepository
 import com.bibliotecadenoe.app.databinding.ActivityMainBinding
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.URLEncoder
 
 class MainActivity : AppCompatActivity() {
 
@@ -33,6 +39,10 @@ class MainActivity : AppCompatActivity() {
     private var loadJob: Job? = null
 
     private val pageSize = 20
+
+    private enum class SourceMode { BLOG, ZLIB }
+    private var sourceMode: SourceMode = SourceMode.BLOG
+    private var selectedZlibMirror: String = ZLIB_MIRRORS.first().second
 
     private val defaultCategories = listOf(
         "Romance",
@@ -55,12 +65,107 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         setSupportActionBar(binding.toolbar)
+        setupSources()
         setupCategories()
+        setupZlibMirrors()
         setupList()
         setupSearch()
         setupRefresh()
 
         loadBooks(reset = true)
+    }
+
+    private fun setupSources() {
+        binding.sourceChips.removeAllViews()
+        val blogChip = makeChip("Biblioteca de Noe", selected = true)
+        blogChip.setOnClickListener {
+            selectOnly(binding.sourceChips, blogChip)
+            switchSource(SourceMode.BLOG)
+        }
+        val zlibChip = makeChip("Z-Library", selected = false)
+        zlibChip.setOnClickListener {
+            selectOnly(binding.sourceChips, zlibChip)
+            switchSource(SourceMode.ZLIB)
+        }
+        binding.sourceChips.addView(blogChip)
+        binding.sourceChips.addView(zlibChip)
+    }
+
+    private fun switchSource(mode: SourceMode) {
+        sourceMode = mode
+        if (mode == SourceMode.BLOG) {
+            binding.categoryScroll.visibility = View.VISIBLE
+            binding.catalogContainer.visibility = View.VISIBLE
+            binding.zlibContainer.visibility = View.GONE
+            binding.searchInput.hint = getString(R.string.search_hint)
+            if (adapter.itemCount == 0 && !isLoading) loadBooks(reset = true)
+        } else {
+            binding.categoryScroll.visibility = View.GONE
+            binding.catalogContainer.visibility = View.GONE
+            binding.zlibContainer.visibility = View.VISIBLE
+            binding.searchInput.hint = "Buscar en Z-Library…"
+        }
+    }
+
+    private fun setupZlibMirrors() {
+        binding.zlibMirrorContainer.removeAllViews()
+        ZLIB_MIRRORS.forEachIndexed { index, (name, url) ->
+            val button = MaterialButton(this).apply {
+                text = name
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) }
+                if (index == 0) {
+                    setBackgroundColor(ContextCompat.getColor(context, R.color.green_700))
+                    setTextColor(ContextCompat.getColor(context, R.color.white))
+                } else {
+                    setBackgroundColor(ContextCompat.getColor(context, android.R.color.transparent))
+                    setTextColor(ContextCompat.getColor(context, R.color.green_700))
+                    strokeWidth = dp(1)
+                    strokeColor = ContextCompat.getColorStateList(context, R.color.green_700)
+                }
+                setOnClickListener {
+                    selectedZlibMirror = url
+                    updateMirrorButtons()
+                    openZlib(url, name)
+                }
+            }
+            tag = url
+            binding.zlibMirrorContainer.addView(button)
+        }
+    }
+
+    private fun updateMirrorButtons() {
+        for (i in 0 until binding.zlibMirrorContainer.childCount) {
+            val v = binding.zlibMirrorContainer.getChildAt(i)
+            if (v is MaterialButton) {
+                val selected = v.tag == selectedZlibMirror
+                if (selected) {
+                    v.setBackgroundColor(ContextCompat.getColor(this, R.color.green_700))
+                    v.setTextColor(ContextCompat.getColor(this, R.color.white))
+                    v.strokeWidth = 0
+                } else {
+                    v.setBackgroundColor(ContextCompat.getColor(this, android.R.color.transparent))
+                    v.setTextColor(ContextCompat.getColor(this, R.color.green_700))
+                    v.strokeWidth = dp(1)
+                    v.strokeColor = ContextCompat.getColorStateList(this, R.color.green_700)
+                }
+            }
+        }
+    }
+
+    private fun openZlib(baseUrl: String, title: String) {
+        val query = binding.searchInput.text?.toString()?.trim().orEmpty()
+        val target = if (query.isBlank()) {
+            baseUrl
+        } else {
+            baseUrl.trimEnd('/') + "/s/" + URLEncoder.encode(query, "UTF-8")
+        }
+        val intent = Intent(this, WebViewActivity::class.java)
+        intent.putExtra(WebViewActivity.EXTRA_URL, target)
+        intent.putExtra(WebViewActivity.EXTRA_TITLE, title)
+        startActivity(intent)
     }
 
     private fun setupList() {
@@ -100,7 +205,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.clearSearch.setOnClickListener {
             binding.searchInput.setText("")
-            if (!currentQuery.isNullOrEmpty()) {
+            if (sourceMode == SourceMode.BLOG && !currentQuery.isNullOrEmpty()) {
                 currentQuery = null
                 loadBooks(reset = true)
             }
@@ -109,6 +214,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun performSearch() {
         val q = binding.searchInput.text?.toString()?.trim().orEmpty()
+        if (sourceMode == SourceMode.ZLIB) {
+            if (q.isBlank()) {
+                Toast.makeText(this, "Escribí qué libro querés buscar", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val mirrorName = ZLIB_MIRRORS.firstOrNull { it.second == selectedZlibMirror }?.first ?: "Z-Library"
+            openZlib(selectedZlibMirror, mirrorName)
+            return
+        }
+
         currentQuery = q.ifBlank { null }
         loadBooks(reset = true)
     }
@@ -118,7 +233,7 @@ class MainActivity : AppCompatActivity() {
 
         val allChip = makeChip(getString(R.string.all), selected = true)
         allChip.setOnClickListener {
-            selectOnly(allChip)
+            selectOnly(binding.categoryChips, allChip)
             currentLabel = null
             loadBooks(reset = true)
         }
@@ -127,7 +242,7 @@ class MainActivity : AppCompatActivity() {
         for (cat in defaultCategories) {
             val chip = makeChip(cat, selected = false)
             chip.setOnClickListener {
-                selectOnly(chip)
+                selectOnly(binding.categoryChips, chip)
                 currentLabel = cat
                 loadBooks(reset = true)
             }
@@ -145,9 +260,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun selectOnly(selected: Chip) {
-        for (i in 0 until binding.categoryChips.childCount) {
-            val child = binding.categoryChips.getChildAt(i)
+    private fun selectOnly(group: com.google.android.material.chip.ChipGroup, selected: Chip) {
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
             if (child is Chip) child.isChecked = child == selected
         }
     }
@@ -155,11 +270,16 @@ class MainActivity : AppCompatActivity() {
     private fun setupRefresh() {
         binding.swipeRefresh.setColorSchemeResources(R.color.green_700)
         binding.swipeRefresh.setOnRefreshListener {
-            loadBooks(reset = true)
+            if (sourceMode == SourceMode.BLOG) {
+                loadBooks(reset = true)
+            } else {
+                binding.swipeRefresh.isRefreshing = false
+            }
         }
     }
 
     private fun loadBooks(reset: Boolean) {
+        if (sourceMode != SourceMode.BLOG) return
         if (isLoading) {
             if (reset) {
                 loadJob?.cancel()
@@ -244,5 +364,16 @@ class MainActivity : AppCompatActivity() {
             ArrayList(book.downloadLinks.map { it.label })
         )
         startActivity(intent)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        private val ZLIB_MIRRORS = listOf(
+            "z-lib.sk" to "https://z-lib.sk/",
+            "z-library.sk" to "https://z-library.sk/",
+            "z-library.im" to "https://z-library.im/",
+            "z-lib.fm" to "https://z-lib.fm/"
+        )
     }
 }
