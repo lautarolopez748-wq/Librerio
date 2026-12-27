@@ -9,7 +9,7 @@
     app:cardBackgroundColor="@color/white"
     app:cardCornerRadius="20dp"
     app:cardElevation="0dp"
-    app:strokeColor="#DDD3C3"
+    app:strokeColor="@color/chip_bg"
     app:strokeWidth="1dp">
 
     <LinearLayout
