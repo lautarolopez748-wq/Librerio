@@ -4,12 +4,16 @@ import android.Manifest
 import android.app.DownloadManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -20,7 +24,7 @@ import com.bibliotecadenoe.app.R
 import com.bibliotecadenoe.app.data.DriveFile
 import com.bibliotecadenoe.app.data.DriveUtils
 import com.bibliotecadenoe.app.databinding.ActivityDetailBinding
-import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,12 +86,13 @@ class DetailActivity : AppCompatActivity() {
                 text = cat
                 isClickable = false
                 isCheckable = false
-                setChipBackgroundColorResource(R.color.chip_bg)
+                chipBackgroundColor = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.chip_bg))
+                setTextColor(ContextCompat.getColor(context, R.color.green_900))
             }
             binding.detailCategories.addView(chip)
         }
 
-        renderDownloads(downloadUrls, downloadLabels, title, postUrl)
+        renderDownloads(downloadUrls, downloadLabels, title)
 
         binding.detailTitle.setOnLongClickListener {
             if (postUrl.isNotBlank()) {
@@ -102,110 +107,146 @@ class DetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderDownloads(urls: List<String>, labels: List<String>, bookTitle: String, postUrl: String) {
+    private fun renderDownloads(urls: List<String>, labels: List<String>, bookTitle: String) {
         binding.downloadContainer.removeAllViews()
 
         if (urls.isEmpty()) {
+            binding.noDownloadText.text = getString(R.string.no_download)
             binding.noDownloadText.visibility = View.VISIBLE
             return
         }
 
-        binding.noDownloadText.visibility = View.GONE
+        binding.downloadProgress.visibility = View.VISIBLE
         binding.noDownloadText.text = getString(R.string.resolving_links)
         binding.noDownloadText.visibility = View.VISIBLE
 
         lifecycleScope.launch {
-            val resolved = mutableListOf<Pair<String, List<DriveFile>>>()
-            val external = mutableListOf<Pair<String, String>>() // url, label
+            val files = mutableListOf<DriveFile>()
 
             withContext(Dispatchers.IO) {
                 for ((index, url) in urls.withIndex()) {
-                    val label = labels.getOrNull(index).orEmpty().ifBlank { getString(R.string.download) }
+                    val label = labels.getOrNull(index).orEmpty().ifBlank { bookTitle.ifBlank { "Libro" } }
                     if (DriveUtils.isDriveUrl(url)) {
                         try {
-                            val files = DriveUtils.resolve(url)
-                            if (files.isNotEmpty()) {
-                                resolved.add(label to files)
+                            val resolved = DriveUtils.resolve(url)
+                            if (resolved.isNotEmpty()) {
+                                files.addAll(resolved)
                             } else {
-                                external.add(url to label)
+                                val fileId = DriveUtils.extractFileId(url)
+                                if (fileId != null) {
+                                    files.add(DriveFile(fileId, label, DriveUtils.directDownloadUrl(fileId)))
+                                }
                             }
                         } catch (_: Exception) {
-                            // Fallback: if we can at least extract a file id, use it; otherwise open externally
                             val fileId = DriveUtils.extractFileId(url)
                             if (fileId != null && !DriveUtils.isFolderUrl(url)) {
-                                resolved.add(label to listOf(DriveFile(fileId, bookTitle.ifBlank { "Libro" }, DriveUtils.directDownloadUrl(fileId))))
-                            } else {
-                                external.add(url to label)
+                                files.add(DriveFile(fileId, label, DriveUtils.directDownloadUrl(fileId)))
                             }
                         }
                     } else {
-                        external.add(url to label)
+                        // Non-Drive: try direct download with a reasonable name
+                        val name = guessFileName(url, label, bookTitle)
+                        files.add(DriveFile(id = url, name = name, downloadUrl = url))
                     }
                 }
             }
 
+            binding.downloadProgress.visibility = View.GONE
             binding.downloadContainer.removeAllViews()
-            binding.noDownloadText.visibility = View.GONE
 
-            var anyButton = false
-
-            for ((sourceLabel, files) in resolved) {
-                for (file in files) {
-                    val button = MaterialButton(this@DetailActivity).apply {
-                        text = if (files.size == 1) "Descargar: ${file.name}" else file.name
-                        icon = ContextCompat.getDrawable(context, android.R.drawable.stat_sys_download)
-                        iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
-                        setBackgroundColor(ContextCompat.getColor(context, R.color.green_700))
-                        setTextColor(ContextCompat.getColor(context, R.color.white))
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
-                        ).apply { bottomMargin = dp(8) }
-                        setOnClickListener { enqueueDownload(file.downloadUrl, file.name) }
-                    }
-                    binding.downloadContainer.addView(button)
-                    anyButton = true
-                }
-            }
-
-            for ((url, label) in external) {
-                val button = MaterialButton(this@DetailActivity).apply {
-                    text = label
-                    icon = ContextCompat.getDrawable(context, android.R.drawable.stat_sys_download)
-                    iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
-                    setBackgroundColor(ContextCompat.getColor(context, R.color.green_700))
-                    setTextColor(ContextCompat.getColor(context, R.color.white))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(8) }
-                    setOnClickListener { openUrl(url) }
-                }
-                binding.downloadContainer.addView(button)
-                anyButton = true
-            }
-
-            if (!anyButton) {
+            if (files.isEmpty()) {
                 binding.noDownloadText.text = getString(R.string.no_files_found)
                 binding.noDownloadText.visibility = View.VISIBLE
+                return@launch
             }
 
-            if (postUrl.isNotBlank()) {
-                val openPost = MaterialButton(this@DetailActivity).apply {
-                    text = getString(R.string.open_in_browser)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    )
-                    setBackgroundColor(ContextCompat.getColor(context, android.R.color.transparent))
-                    setTextColor(ContextCompat.getColor(context, R.color.green_700))
-                    strokeWidth = dp(1)
-                    strokeColor = ContextCompat.getColorStateList(context, R.color.green_700)
-                    setOnClickListener { openUrl(postUrl) }
-                }
-                binding.downloadContainer.addView(openPost)
+            binding.noDownloadText.visibility = View.GONE
+
+            val unique = files.distinctBy { it.downloadUrl }
+            for (file in unique) {
+                binding.downloadContainer.addView(createFileRow(file))
             }
         }
+    }
+
+    private fun createFileRow(file: DriveFile): View {
+        val context = this
+
+        val card = MaterialCardView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+            radius = dp(16).toFloat()
+            cardElevation = 0f
+            strokeWidth = dp(1)
+            strokeColor = ContextCompat.getColor(context, R.color.green_100)
+            setCardBackgroundColor(ContextCompat.getColor(context, R.color.mint_50))
+            isClickable = true
+            isFocusable = true
+        }
+
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+
+        val iconBox = TextView(context).apply {
+            val ext = file.name.substringAfterLast('.', "PDF").uppercase().take(4)
+            text = if (ext.length in 2..4) ext else "PDF"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(ContextCompat.getColor(context, R.color.white))
+            gravity = Gravity.CENTER
+            background = ContextCompat.getDrawable(context, R.drawable.badge_bg)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        }
+
+        val textCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(12)
+                marginEnd = dp(10)
+            }
+        }
+
+        val nameView = TextView(context).apply {
+            text = file.name
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.black))
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 3
+        }
+
+        val hintView = TextView(context).apply {
+            text = context.getString(R.string.tap_to_download)
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(3) }
+        }
+
+        textCol.addView(nameView)
+        textCol.addView(hintView)
+
+        val action = TextView(context).apply {
+            text = "↓"
+            textSize = 20f
+            setTextColor(ContextCompat.getColor(context, R.color.green_700))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+        }
+
+        row.addView(iconBox)
+        row.addView(textCol)
+        row.addView(action)
+        card.addView(row)
+
+        card.setOnClickListener { enqueueDownload(file.downloadUrl, file.name) }
+        return card
     }
 
     private fun enqueueDownload(url: String, fileName: String) {
@@ -229,12 +270,12 @@ class DetailActivity : AppCompatActivity() {
             val safeName = sanitizeFileName(fileName)
             val request = DownloadManager.Request(Uri.parse(url))
                 .setTitle(safeName)
-                .setDescription("Descargando libro")
+                .setDescription("Descargando en Librerio")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(true)
+                .addRequestHeader("User-Agent", "Mozilla/5.0")
 
-            // Set MIME type when possible
             val lower = safeName.lowercase()
             when {
                 lower.endsWith(".pdf") -> request.setMimeType("application/pdf")
@@ -253,20 +294,22 @@ class DetailActivity : AppCompatActivity() {
         }
     }
 
+    private fun guessFileName(url: String, label: String, bookTitle: String): String {
+        val fromUrl = Uri.parse(url).lastPathSegment.orEmpty()
+        val candidate = when {
+            fromUrl.contains('.') && !fromUrl.contains("download") -> fromUrl
+            label.isNotBlank() && label != getString(R.string.download) -> label
+            bookTitle.isNotBlank() -> bookTitle
+            else -> "libro"
+        }
+        return sanitizeFileName(candidate)
+    }
+
     private fun sanitizeFileName(name: String): String {
         var n = name.trim().ifBlank { "libro.pdf" }
         n = n.replace(Regex("[\\\\/:*?\"<>|]"), "_")
         if (!n.contains('.')) n = "$n.pdf"
         return n
-    }
-
-    private fun openUrl(url: String) {
-        try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            startActivity(intent)
-        } catch (_: Exception) {
-            Toast.makeText(this, "No se pudo abrir el enlace", Toast.LENGTH_SHORT).show()
-        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

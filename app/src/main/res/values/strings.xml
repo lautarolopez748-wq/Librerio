@@ -11,12 +11,14 @@
     <string name="all">Todos</string>
     <string name="source">Fuente: bibliotecadenoe.blogspot.com</string>
     <string name="description">Descripción</string>
-    <string name="downloads">Descarga</string>
+    <string name="downloads">Descargas</string>
+    <string name="download_subtitle">Tocá un archivo para descargarlo en tu teléfono.</string>
     <string name="share">Compartir</string>
     <string name="open_in_browser">Abrir en el navegador</string>
-    <string name="resolving_links">Buscando archivos de descarga…</string>
+    <string name="resolving_links">Buscando archivos disponibles…</string>
     <string name="download_started">Descarga iniciada: %1$s</string>
     <string name="download_failed">No se pudo iniciar la descarga</string>
     <string name="storage_permission">Se necesita permiso de almacenamiento para descargar</string>
     <string name="no_files_found">No se encontraron archivos en este enlace.</string>
+    <string name="tap_to_download">Tocar para descargar</string>
 </resources>
