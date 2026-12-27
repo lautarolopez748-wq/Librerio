@@ -73,7 +73,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="18dp"
-                        android:fontFamily="serif"
+                        android:fontFamily="@font/fraunces"
                         android:gravity="center"
                         android:textColor="@color/black"
                         android:textSize="24sp"
@@ -128,7 +128,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="serif"
+                        android:fontFamily="@font/fraunces"
                         android:text="@string/downloads"
                         android:textColor="@color/black"
                         android:textSize="20sp"
@@ -189,7 +189,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="serif"
+                        android:fontFamily="@font/fraunces"
                         android:text="@string/description"
                         android:textColor="@color/black"
                         android:textSize="20sp"
