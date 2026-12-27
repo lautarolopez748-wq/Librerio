@@ -1,4 +1,4 @@
-﻿package com.bibliotecadenoe.app.ui
+package com.bibliotecadenoe.app.ui
 
 import android.content.Intent
 import android.os.Bundle

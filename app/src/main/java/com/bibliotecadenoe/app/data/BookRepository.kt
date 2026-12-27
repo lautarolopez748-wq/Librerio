@@ -1,4 +1,4 @@
-﻿package com.bibliotecadenoe.app.data
+package com.bibliotecadenoe.app.data
 
 import okhttp3.OkHttpClient
 import okhttp3.Request

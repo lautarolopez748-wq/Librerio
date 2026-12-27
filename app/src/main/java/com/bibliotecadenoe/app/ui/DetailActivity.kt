@@ -1,4 +1,4 @@
-﻿package com.bibliotecadenoe.app.ui
+package com.bibliotecadenoe.app.ui
 
 import android.Manifest
 import android.app.DownloadManager

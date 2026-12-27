@@ -1,4 +1,4 @@
-﻿<resources>
+<resources>
     <string name="app_name">Biblioteca de Noe</string>
     <string name="search_hint">Buscar libros o autores…</string>
     <string name="no_results">No se encontraron libros</string>

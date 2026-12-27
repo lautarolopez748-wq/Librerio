@@ -1,4 +1,4 @@
-﻿package com.bibliotecadenoe.app.ui
+package com.bibliotecadenoe.app.ui
 
 import android.view.LayoutInflater
 import android.view.ViewGroup

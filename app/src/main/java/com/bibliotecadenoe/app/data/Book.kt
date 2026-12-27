@@ -1,4 +1,4 @@
-﻿package com.bibliotecadenoe.app.data
+package com.bibliotecadenoe.app.data
 
 import java.io.Serializable
 

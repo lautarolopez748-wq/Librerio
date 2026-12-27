@@ -1,4 +1,4 @@
-﻿# Biblioteca de Noe (Android)
+# Biblioteca de Noe (Android)
 
 App nativa Android (Kotlin) para explorar y descargar libros desde [bibliotecadenoe.blogspot.com](https://bibliotecadenoe.blogspot.com/).
 
