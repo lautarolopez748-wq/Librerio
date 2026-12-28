@@ -1,5 +1,6 @@
 package com.bibliotecadenoe.app.data
 
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
@@ -20,16 +21,26 @@ object ZLibRepository {
         .followRedirects(true)
         .build()
 
-    fun search(query: String): List<Book> {
-        val q = URLEncoder.encode(query.trim(), "UTF-8")
+    suspend fun search(query: String): List<Book> {
+        val normalizedQuery = SearchNormalizer.normalizeQuery(query) ?: return emptyList()
+        val q = URLEncoder.encode(normalizedQuery, "UTF-8")
+        var lastError: Exception? = null
+        var reachableMirror = false
         for (base in mirrors) {
             try {
-                val html = fetch("$base/s/$q")
+                val html = fetchAsync("$base/s/$q")
+                reachableMirror = true
                 val books = parseResults(html, base)
                 if (books.isNotEmpty()) return books
-            } catch (_: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
                 // try next mirror
             }
+        }
+        if (!reachableMirror) {
+            throw lastError ?: RuntimeException("No hay espejos disponibles")
         }
         return emptyList()
     }
@@ -128,13 +139,21 @@ object ZLibRepository {
         )
     }
 
+    private fun buildRequest(url: String): Request = Request.Builder()
+        .url(url)
+        .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36")
+        .header("Accept-Language", "es-AR,es;q=0.9,en;q=0.8")
+        .build()
+
     private fun fetch(url: String): String {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36")
-            .header("Accept-Language", "es-AR,es;q=0.9,en;q=0.8")
-            .build()
-        client.newCall(req).execute().use { resp ->
+        client.newCall(buildRequest(url)).execute().use { resp ->
+            if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}")
+            return resp.body?.string().orEmpty()
+        }
+    }
+
+    private suspend fun fetchAsync(url: String): String {
+        client.newCall(buildRequest(url)).awaitResponse().use { resp ->
             if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}")
             return resp.body?.string().orEmpty()
         }

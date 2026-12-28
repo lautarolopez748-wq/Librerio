@@ -23,23 +23,28 @@ object BookRepository {
         val startIndex: Int
     )
 
-    fun fetchBooks(
+    suspend fun fetchBooks(
         query: String? = null,
         label: String? = null,
         startIndex: Int = 1,
         maxResults: Int = 20
     ): FeedResult {
+        val normalizedQuery = SearchNormalizer.normalizeQuery(query)
+        val normalizedLabel = SearchNormalizer.normalizeQuery(label)
+        val safeStart = startIndex.coerceAtLeast(1)
+        val safeMax = maxResults.coerceIn(1, 100)
+
         val url = buildString {
-            if (!label.isNullOrBlank()) {
-                append(FEED).append("/-/").append(encode(label.trim()))
+            if (normalizedLabel != null) {
+                append(FEED).append("/-/").append(encode(normalizedLabel))
             } else {
                 append(FEED)
             }
             append("?alt=json")
-            append("&max-results=").append(maxResults)
-            append("&start-index=").append(startIndex)
-            if (!query.isNullOrBlank()) {
-                append("&q=").append(encode(query.trim()))
+            append("&max-results=").append(safeMax)
+            append("&start-index=").append(safeStart)
+            if (normalizedQuery != null) {
+                append("&q=").append(encode(normalizedQuery))
             }
         }
 
@@ -48,7 +53,7 @@ object BookRepository {
             .header("User-Agent", "BibliotecaDeNoe-Android/1.0")
             .build()
 
-        client.newCall(request).execute().use { response ->
+        client.newCall(request).awaitResponse().use { response ->
             if (!response.isSuccessful) {
                 throw RuntimeException("Error del servidor (${response.code})")
             }

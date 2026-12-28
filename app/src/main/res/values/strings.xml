@@ -21,4 +21,17 @@
     <string name="storage_permission">Se necesita permiso de almacenamiento para descargar</string>
     <string name="no_files_found">No se encontraron archivos en este enlace.</string>
     <string name="tap_to_download">Tocar para descargar</string>
+    <string name="loading_catalog">Cargando catálogo…</string>
+    <string name="loading_more">Cargando más resultados…</string>
+    <string name="searching_sources">Buscando en %1$s…</string>
+    <string name="searching_sources_progress">Buscando… (%1$d de %2$d fuentes respondieron)</string>
+    <string name="showing_partial_results">Mostrando resultados parciales · Buscando en %1$s…</string>
+    <string name="partial_results_missing">Resultados parciales · Sin respuesta: %1$s</string>
+    <string name="sources_missing">Sin respuesta: %1$s</string>
+    <string name="no_results_partial">No se encontraron libros en las fuentes disponibles.</string>
+    <string name="error_loading_more">No se pudieron cargar más resultados: %1$s</string>
+    <string name="error_timeout">tiempo de espera agotado</string>
+    <string name="error_unknown">error de conexión</string>
+    <string name="one_source">1 fuente</string>
+    <string name="many_sources">%1$d fuentes</string>
 </resources>

@@ -15,10 +15,12 @@ object LectulandiaRepository {
         .followRedirects(true)
         .build()
 
-    fun search(query: String, page: Int = 1): List<Book> {
-        val q = URLEncoder.encode(query.trim(), "UTF-8")
-        val url = if (page <= 1) "$BASE/?s=$q" else "$BASE/page/$page/?s=$q"
-        val html = fetch(url)
+    suspend fun search(query: String, page: Int = 1): List<Book> {
+        val normalizedQuery = SearchNormalizer.normalizeQuery(query) ?: return emptyList()
+        val q = URLEncoder.encode(normalizedQuery, "UTF-8")
+        val safePage = page.coerceAtLeast(1)
+        val url = if (safePage <= 1) "$BASE/?s=$q" else "$BASE/page/$safePage/?s=$q"
+        val html = fetchAsync(url)
         return parseList(html)
     }
 
@@ -132,13 +134,21 @@ object LectulandiaRepository {
             .trim()
     }
 
+    private fun buildRequest(url: String): Request = Request.Builder()
+        .url(url)
+        .header("User-Agent", "Mozilla/5.0 (Android) Librerio/1.0")
+        .header("Accept-Language", "es-AR,es;q=0.9")
+        .build()
+
     private fun fetch(url: String): String {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Mozilla/5.0 (Android) Librerio/1.0")
-            .header("Accept-Language", "es-AR,es;q=0.9")
-            .build()
-        client.newCall(req).execute().use { resp ->
+        client.newCall(buildRequest(url)).execute().use { resp ->
+            if (!resp.isSuccessful) throw RuntimeException("Error del servidor (${resp.code})")
+            return resp.body?.string().orEmpty()
+        }
+    }
+
+    private suspend fun fetchAsync(url: String): String {
+        client.newCall(buildRequest(url)).awaitResponse().use { resp ->
             if (!resp.isSuccessful) throw RuntimeException("Error del servidor (${resp.code})")
             return resp.body?.string().orEmpty()
         }

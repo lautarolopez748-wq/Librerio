@@ -14,16 +14,17 @@ object GutenbergRepository {
         .followRedirects(true)
         .build()
 
-    fun search(query: String): List<Book> {
-        val q = URLEncoder.encode(query.trim(), "UTF-8")
+    suspend fun search(query: String): List<Book> {
+        val normalizedQuery = SearchNormalizer.normalizeQuery(query) ?: return emptyList()
+        val q = URLEncoder.encode(normalizedQuery, "UTF-8")
         val url = "https://gutendex.com/books?search=$q&languages=es,en"
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", "Librerio/1.0")
             .build()
 
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return emptyList()
+        client.newCall(req).awaitResponse().use { resp ->
+            if (!resp.isSuccessful) throw RuntimeException("Error del servidor (${resp.code})")
             val body = resp.body?.string().orEmpty()
             val json = JSONObject(body)
             val results = json.optJSONArray("results") ?: return emptyList()

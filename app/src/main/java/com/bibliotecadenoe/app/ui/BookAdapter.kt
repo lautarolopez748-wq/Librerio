@@ -15,10 +15,17 @@ class BookAdapter(
     private val items = mutableListOf<Book>()
 
     fun submitList(newItems: List<Book>, reset: Boolean = false) {
-        if (reset) items.clear()
+        if (reset) {
+            if (items == newItems) return
+            items.clear()
+            items.addAll(newItems)
+            notifyDataSetChanged()
+            return
+        }
+        if (newItems.isEmpty()) return
         val start = items.size
         items.addAll(newItems)
-        if (reset) notifyDataSetChanged() else notifyItemRangeInserted(start, newItems.size)
+        notifyItemRangeInserted(start, newItems.size)
     }
 
     fun clear() {

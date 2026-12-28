@@ -24,20 +24,25 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bibliotecadenoe.app.BuildConfig
 import com.bibliotecadenoe.app.R
 import com.bibliotecadenoe.app.data.Book
+import com.bibliotecadenoe.app.data.BookDeduplicator
 import com.bibliotecadenoe.app.data.BookRepository
-import com.bibliotecadenoe.app.data.GutenbergRepository
-import com.bibliotecadenoe.app.data.LectulandiaRepository
+import com.bibliotecadenoe.app.data.SearchCriteria
+import com.bibliotecadenoe.app.data.SearchEngine
+import com.bibliotecadenoe.app.data.SearchNormalizer
+import com.bibliotecadenoe.app.data.SearchSnapshot
+import com.bibliotecadenoe.app.data.SearchSource
+import com.bibliotecadenoe.app.data.SourceStatus
 import com.bibliotecadenoe.app.data.UpdateChecker
 import com.bibliotecadenoe.app.data.UpdateInfo
-import com.bibliotecadenoe.app.data.ZLibRepository
+import com.bibliotecadenoe.app.data.createDefaultSearchEngine
+import com.bibliotecadenoe.app.data.shouldSkipSearchRequest
 import com.bibliotecadenoe.app.databinding.ActivityMainBinding
 import com.google.android.material.chip.Chip
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 class MainActivity : AppCompatActivity() {
@@ -54,7 +59,13 @@ class MainActivity : AppCompatActivity() {
     private var loadJob: Job? = null
     private var pendingUpdate: UpdateInfo? = null
 
+    private var requestGeneration: Long = 0L
+    private var lastRequestedCriteria: SearchCriteria? = null
+    private var lastResetSucceeded = false
+    private var currentSnapshot: SearchSnapshot? = null
+
     private val pageSize = 20
+    private val searchEngine: SearchEngine by lazy { createDefaultSearchEngine() }
 
     private val defaultCategories = listOf(
         "Romance",
@@ -128,17 +139,23 @@ class MainActivity : AppCompatActivity() {
 
         binding.clearSearch.setOnClickListener {
             binding.searchInput.setText("")
-            if (!currentQuery.isNullOrEmpty()) {
+            if (currentQuery != null) {
                 currentQuery = null
-                loadBooks(reset = true)
+                requestReset()
             }
         }
     }
 
     private fun performSearch() {
-        val q = binding.searchInput.text?.toString()?.trim().orEmpty()
-        currentQuery = q.ifBlank { null }
-        loadBooks(reset = true)
+        val rawText = binding.searchInput.text?.toString().orEmpty()
+        val normalized = SearchNormalizer.normalizeQuery(rawText)
+        val display = normalized.orEmpty()
+        if (display != rawText) {
+            binding.searchInput.setText(display)
+            binding.searchInput.setSelection(display.length)
+        }
+        currentQuery = normalized
+        requestReset()
         checkForUpdates()
     }
 
@@ -149,7 +166,7 @@ class MainActivity : AppCompatActivity() {
         allChip.setOnClickListener {
             selectOnly(binding.categoryChips, allChip)
             currentLabel = null
-            loadBooks(reset = true)
+            requestReset()
         }
         binding.categoryChips.addView(allChip)
 
@@ -158,7 +175,7 @@ class MainActivity : AppCompatActivity() {
             chip.setOnClickListener {
                 selectOnly(binding.categoryChips, chip)
                 currentLabel = cat
-                loadBooks(reset = true)
+                requestReset()
             }
             binding.categoryChips.addView(chip)
         }
@@ -184,128 +201,235 @@ class MainActivity : AppCompatActivity() {
     private fun setupRefresh() {
         binding.swipeRefresh.setColorSchemeResources(R.color.green_700)
         binding.swipeRefresh.setOnRefreshListener {
-            loadBooks(reset = true)
+            requestReset(force = true)
         }
     }
 
     private fun loadBooks(reset: Boolean) {
-        if (isLoading) {
-            if (reset) {
-                loadJob?.cancel()
-                isLoading = false
-            } else {
-                return
-            }
-        }
-
         if (reset) {
-            nextStartIndex = 1
-            totalResults = 0
-            adapter.clear()
-            showEmpty(false)
+            startResetLoad(SearchCriteria(currentQuery, currentLabel).normalized())
+        } else {
+            loadNextPage()
         }
+    }
 
+    /**
+     * Reloads the first page unless the same normalized request is already loading or already
+     * produced a usable result. Pull-to-refresh and taps on the retry state force a new request.
+     */
+    private fun requestReset(force: Boolean = false) {
+        val criteria = SearchCriteria(currentQuery, currentLabel).normalized()
+        currentQuery = criteria.query
+        currentLabel = criteria.label
+        if (shouldSkipSearchRequest(
+                criteria = criteria,
+                lastRequested = lastRequestedCriteria,
+                force = force,
+                isLoading = isLoading,
+                lastRequestSucceeded = lastResetSucceeded
+            )
+        ) {
+            return
+        }
+        startResetLoad(criteria)
+    }
+
+    private fun startResetLoad(criteria: SearchCriteria) {
+        val generation = ++requestGeneration
+        loadJob?.cancel()
+        loadJob = null
         isLoading = true
-        if (!binding.swipeRefresh.isRefreshing && adapter.itemCount == 0) {
-            binding.progressBar.visibility = View.VISIBLE
-        }
+        lastRequestedCriteria = criteria
+        lastResetSucceeded = false
+        currentSnapshot = null
+        nextStartIndex = 1
+        totalResults = 0
 
-        val query = currentQuery
-        val label = currentLabel
+        adapter.clear()
+        showEmpty(false)
+
+        val initialStatus = if (criteria.query == null) {
+            getString(R.string.loading_catalog)
+        } else {
+            getString(R.string.searching_sources, sourceCountLabel(SearchSource.SEARCH_ORDER.size))
+        }
+        binding.searchStatus.text = initialStatus
+        binding.searchStatus.visibility = View.VISIBLE
+        binding.progressBar.visibility = if (binding.swipeRefresh.isRefreshing) View.GONE else View.VISIBLE
 
         loadJob = lifecycleScope.launch {
             try {
-                val merged = withContext(Dispatchers.IO) {
-                    val blogDeferred = async {
-                        runCatching {
-                            BookRepository.fetchBooks(
-                                query = query,
-                                label = label,
-                                startIndex = nextStartIndex,
-                                maxResults = pageSize
-                            )
-                        }.getOrNull()
+                val finalSnapshot = searchEngine.search(criteria) { snapshot ->
+                    if (generation == requestGeneration) {
+                        applySnapshot(snapshot)
                     }
-
-                    val lectuDeferred = async {
-                        if (reset && !query.isNullOrBlank()) {
-                            withTimeoutOrNull(8000) {
-                                runCatching { LectulandiaRepository.search(query) }.getOrElse { emptyList() }
-                            } ?: emptyList()
-                        } else emptyList()
-                    }
-
-                    val zlibDeferred = async {
-                        if (reset && !query.isNullOrBlank()) {
-                            withTimeoutOrNull(8000) {
-                                runCatching { ZLibRepository.search(query) }.getOrElse { emptyList() }
-                            } ?: emptyList()
-                        } else emptyList()
-                    }
-
-                    val gutDeferred = async {
-                        if (reset && !query.isNullOrBlank()) {
-                            withTimeoutOrNull(8000) {
-                                runCatching { GutenbergRepository.search(query) }.getOrElse { emptyList() }
-                            } ?: emptyList()
-                        } else emptyList()
-                    }
-
-                    val blog = blogDeferred.await()
-                    val lectu = lectuDeferred.await()
-                    val zlib = zlibDeferred.await()
-                    val gut = gutDeferred.await()
-
-                    val list = mutableListOf<Book>()
-                    // When searching, show blog + external results together.
-                    if (!query.isNullOrBlank()) {
-                        list.addAll(lectu)
-                        list.addAll(gut)
-                        list.addAll(zlib)
-                    }
-                    if (blog != null) list.addAll(blog.books)
-
-                    val seen = mutableSetOf<String>()
-                    val unique = list.filter { b ->
-                        val key = (b.title.lowercase().trim() + "|" + b.postUrl.lowercase().trim())
-                        seen.add(key)
-                    }
-
-                    Pair(unique, blog)
                 }
-
-                val books = merged.first
-                val blog = merged.second
-
-                if (blog != null) {
-                    totalResults = blog.totalResults
-                    nextStartIndex = blog.startIndex + blog.books.size
-                } else {
-                    totalResults = 0
-                    nextStartIndex = Int.MAX_VALUE
-                }
-
-                if (books.isNotEmpty()) {
-                    adapter.submitList(books, reset = false)
-                }
-
-                if (adapter.itemCount == 0) {
-                    showEmpty(true, getString(R.string.no_results))
-                } else {
-                    showEmpty(false)
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
+                if (generation != requestGeneration) return@launch
+                applySnapshot(finalSnapshot)
+                lastResetSucceeded = finalSnapshot.hasSuccessfulSource
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (adapter.itemCount == 0) {
+                if (generation == requestGeneration) {
+                    binding.searchStatus.visibility = View.GONE
                     showEmpty(true, getString(R.string.error_loading) + "\n\n" + (e.message ?: ""))
-                } else {
-                    Toast.makeText(this@MainActivity, "Error: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             } finally {
-                isLoading = false
+                if (generation == requestGeneration) {
+                    isLoading = false
+                    binding.progressBar.visibility = View.GONE
+                    binding.swipeRefresh.isRefreshing = false
+                }
+            }
+        }
+    }
+
+    private fun applySnapshot(snapshot: SearchSnapshot) {
+        currentSnapshot = snapshot
+
+        val blogOutcome = snapshot.blogOutcome
+        if (blogOutcome?.status == SourceStatus.SUCCESS) {
+            totalResults = blogOutcome.totalResults ?: 0
+            nextStartIndex = if (blogOutcome.books.isEmpty()) {
+                Int.MAX_VALUE
+            } else {
+                (blogOutcome.startIndex ?: 1) + blogOutcome.books.size
+            }
+        } else {
+            totalResults = 0
+            nextStartIndex = Int.MAX_VALUE
+        }
+
+        adapter.submitList(snapshot.results, reset = true)
+        renderSearchStatus(snapshot)
+
+        if (snapshot.isComplete) {
+            binding.progressBar.visibility = View.GONE
+            renderCompletedState(snapshot)
+        } else {
+            showEmpty(false)
+            val showCenterProgress = snapshot.results.isEmpty() && !binding.swipeRefresh.isRefreshing
+            binding.progressBar.visibility = if (showCenterProgress) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun renderSearchStatus(snapshot: SearchSnapshot) {
+        val text = when {
+            !snapshot.isComplete -> when {
+                snapshot.results.isNotEmpty() -> getString(
+                    R.string.showing_partial_results,
+                    sourceCountLabel(snapshot.pendingSources.size)
+                )
+                snapshot.criteria.query == null -> getString(R.string.loading_catalog)
+                snapshot.completedCount > 0 -> getString(
+                    R.string.searching_sources_progress,
+                    snapshot.completedCount,
+                    snapshot.sourceOrder.size
+                )
+                else -> getString(
+                    R.string.searching_sources,
+                    sourceCountLabel(snapshot.sourceOrder.size)
+                )
+            }
+            snapshot.failedSources.isNotEmpty() && snapshot.results.isNotEmpty() ->
+                getString(R.string.partial_results_missing, unavailableNames(snapshot))
+            snapshot.failedSources.isNotEmpty() && snapshot.hasSuccessfulSource ->
+                getString(R.string.sources_missing, unavailableNames(snapshot))
+            else -> ""
+        }
+        binding.searchStatus.text = text
+        binding.searchStatus.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+    }
+
+    private fun renderCompletedState(snapshot: SearchSnapshot) {
+        if (snapshot.results.isNotEmpty()) {
+            showEmpty(false)
+            return
+        }
+        val message = when {
+            !snapshot.hasSuccessfulSource -> {
+                val details = snapshot.sourceOrder
+                    .mapNotNull { snapshot.outcomes[it] }
+                    .filter { it.status != SourceStatus.SUCCESS }
+                    .joinToString("\n") { outcome ->
+                        val reason = if (outcome.status == SourceStatus.TIMED_OUT) {
+                            getString(R.string.error_timeout)
+                        } else {
+                            outcome.errorMessage?.takeIf { it.isNotBlank() }
+                                ?: getString(R.string.error_unknown)
+                        }
+                        "${outcome.source.displayName}: $reason"
+                    }
+                getString(R.string.error_loading) + if (details.isBlank()) "" else "\n\n$details"
+            }
+            snapshot.failedSources.isNotEmpty() -> getString(R.string.no_results_partial)
+            else -> getString(R.string.no_results)
+        }
+        showEmpty(true, message)
+    }
+
+    private fun sourceCountLabel(count: Int): String =
+        if (count == 1) getString(R.string.one_source) else getString(R.string.many_sources, count)
+
+    private fun unavailableNames(snapshot: SearchSnapshot): String =
+        snapshot.failedSources.joinToString(", ") { it.displayName }
+
+    private fun loadNextPage() {
+        if (isLoading) return
+        if (nextStartIndex > totalResults) return
+
+        val generation = requestGeneration
+        val query = currentQuery
+        val label = currentLabel
+        val startIndex = nextStartIndex
+
+        isLoading = true
+        binding.searchStatus.text = getString(R.string.loading_more)
+        binding.searchStatus.visibility = View.VISIBLE
+
+        loadJob = lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    BookRepository.fetchBooks(
+                        query = query,
+                        label = label,
+                        startIndex = startIndex,
+                        maxResults = pageSize
+                    )
+                }
+                if (generation != requestGeneration) return@launch
+
+                totalResults = result.totalResults
+                nextStartIndex = if (result.books.isEmpty()) {
+                    Int.MAX_VALUE
+                } else {
+                    result.startIndex + result.books.size
+                }
+
+                val merged = BookDeduplicator.appendUnique(adapter.getItems(), result.books)
+                adapter.submitList(merged, reset = true)
                 binding.progressBar.visibility = View.GONE
-                binding.swipeRefresh.isRefreshing = false
+                currentSnapshot?.let { renderSearchStatus(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation == requestGeneration) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(
+                            R.string.error_loading_more,
+                            e.message ?: getString(R.string.error_unknown)
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                    currentSnapshot?.let { renderSearchStatus(it) }
+                }
+            } finally {
+                if (generation == requestGeneration) {
+                    isLoading = false
+                    binding.progressBar.visibility = View.GONE
+                    binding.swipeRefresh.isRefreshing = false
+                }
             }
         }
     }
@@ -314,7 +438,7 @@ class MainActivity : AppCompatActivity() {
         binding.emptyState.visibility = if (show) View.VISIBLE else View.GONE
         binding.emptyText.text = message
         if (show && adapter.itemCount == 0) {
-            binding.emptyState.setOnClickListener { loadBooks(reset = true) }
+            binding.emptyState.setOnClickListener { requestReset(force = true) }
         } else {
             binding.emptyState.setOnClickListener(null)
         }

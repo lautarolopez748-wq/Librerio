@@ -169,6 +169,20 @@
                     app:singleSelection="true" />
             </HorizontalScrollView>
 
+            <TextView
+                android:id="@+id/searchStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:accessibilityLiveRegion="polite"
+                android:paddingStart="18dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="18dp"
+                android:paddingBottom="4dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:visibility="gone"
+                tools:text="Mostrando resultados parciales · Buscando en 2 fuentes…" />
+
             <FrameLayout
                 android:id="@+id/catalogContainer"
                 android:layout_width="match_parent"
