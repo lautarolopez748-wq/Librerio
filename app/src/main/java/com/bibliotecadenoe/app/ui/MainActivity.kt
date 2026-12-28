@@ -467,6 +467,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
         menuInflater.inflate(R.menu.main_menu, menu)
+        val isDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        menu.findItem(R.id.action_theme)?.setIcon(if (isDark) R.drawable.ic_sun else R.drawable.ic_moon)
         return true
     }
 

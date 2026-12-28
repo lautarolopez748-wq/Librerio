@@ -6,6 +6,8 @@
     <color name="mint_50">#17130F</color>
     <color name="white">#211B15</color>
     <color name="black">#F3EAD9</color>
+    <color name="ink">#F3EAD9</color>
+    <color name="ink_soft">#CFC1AC</color>
     <color name="text_secondary">#A3937E</color>
     <color name="surface">#211B15</color>
     <color name="chip_bg">#2A221A</color>

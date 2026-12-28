@@ -6,10 +6,11 @@
         <item name="colorOnPrimaryContainer">@color/green_900</item>
         <item name="colorSecondary">@color/accent</item>
         <item name="colorOnSecondary">@color/white</item>
-        <item name="colorSecondaryContainer">@color/accent_soft</item>
-        <item name="colorOnSecondaryContainer">@color/black</item>
+        <item name="colorSecondaryContainer">@color/ink</item>
+        <item name="colorOnSecondaryContainer">@color/mint_50</item>
         <item name="colorSurface">@color/white</item>
         <item name="colorOnSurface">@color/black</item>
+        <item name="colorControlNormal">@color/ink_soft</item>
         <item name="android:windowBackground">@color/mint_50</item>
         <item name="android:statusBarColor">@color/mint_50</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>

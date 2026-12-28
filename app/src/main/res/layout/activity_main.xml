@@ -276,20 +276,26 @@
             </FrameLayout>
         </LinearLayout>
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/line" />
+
         <com.google.android.material.bottomnavigation.BottomNavigationView
             android:id="@+id/bottomNav"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@color/white"
             android:minHeight="56dp"
+            app:elevation="0dp"
             app:itemIconSize="24dp"
             app:itemPaddingTop="3dp"
             app:itemPaddingBottom="3dp"
             app:itemTextAppearanceActive="@style/TextAppearance.Librerio.NavLabel"
             app:itemTextAppearanceInactive="@style/TextAppearance.Librerio.NavLabel"
             app:labelVisibilityMode="labeled"
-            app:itemIconTint="@color/green_700"
-            app:itemTextColor="@color/green_700"
+            app:itemIconTint="@color/nav_item_icon"
+            app:itemTextColor="@color/nav_item_text"
             app:menu="@menu/bottom_nav" />
 
     </LinearLayout>
