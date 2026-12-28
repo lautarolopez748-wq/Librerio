@@ -16,4 +16,9 @@
         <item name="android:fontFamily">@font/inter</item>
         <item name="fontFamily">@font/inter</item>
     </style>
+
+    <style name="TextAppearance.Librerio.NavLabel" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textSize">12sp</item>
+        <item name="fontFamily">@font/inter</item>
+    </style>
 </resources>

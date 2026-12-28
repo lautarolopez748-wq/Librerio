@@ -45,6 +45,7 @@
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
         <LinearLayout
+            android:id="@+id/searchSection"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -195,6 +196,7 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/shelfSection"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -259,8 +261,8 @@
             android:minHeight="56dp"
             android:paddingBottom="4dp"
             app:itemIconSize="24dp"
-            app:itemTextAppearanceActive="@style/TextAppearance.Material3.Label"
-            app:itemTextAppearanceInactive="@style/TextAppearance.Material3.Label"
+            app:itemTextAppearanceActive="@style/TextAppearance.Librerio.NavLabel"
+            app:itemTextAppearanceInactive="@style/TextAppearance.Librerio.NavLabel"
             app:labelVisibilityMode="labeled"
             app:itemIconTint="@color/green_700"
             app:itemTextColor="@color/green_700"
