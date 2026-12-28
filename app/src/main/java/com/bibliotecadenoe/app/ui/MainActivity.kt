@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.Settings
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
@@ -51,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private var totalResults: Int = 0
     private var isLoading = false
     private var loadJob: Job? = null
+    private var pendingUpdate: UpdateInfo? = null
 
     private val pageSize = 20
 
@@ -325,10 +327,24 @@ class MainActivity : AppCompatActivity() {
             AlertDialog.Builder(this@MainActivity)
                 .setTitle("Actualización disponible")
                 .setMessage("Hay una nueva versión de Librerio (${update.versionName}).\n\n¿Querés actualizar ahora?")
-                .setPositiveButton("Actualizar") { _, _ -> downloadAndInstallUpdate(update) }
+                .setPositiveButton("Actualizar") { _, _ -> startUpdate(update) }
                 .setNegativeButton("Más tarde", null)
                 .show()
         }
+    }
+
+    private fun startUpdate(update: UpdateInfo) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingUpdate = update
+            Toast.makeText(this, "Permití instalar apps desconocidas para actualizar Librerio", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                Toast.makeText(this, "No se pudo abrir la configuración de permisos", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        downloadAndInstallUpdate(update)
     }
 
     private fun downloadAndInstallUpdate(update: UpdateInfo) {
@@ -355,7 +371,16 @@ class MainActivity : AppCompatActivity() {
                     val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ?: return
                     if (id != downloadId) return
                     runCatching { unregisterReceiver(this) }
-                    installApk(destination)
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    val successful = dm.query(DownloadManager.Query().setFilterById(downloadId))?.use { cursor ->
+                        cursor.moveToFirst() &&
+                            cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL
+                    } ?: false
+                    if (successful) {
+                        installApk(destination)
+                    } else {
+                        Toast.makeText(this@MainActivity, "No se pudo descargar la actualización", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
 
@@ -430,6 +455,11 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (binding.shelfSection.visibility == View.VISIBLE) {
             loadShelf()
+        }
+        val pending = pendingUpdate
+        if (pending != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())) {
+            pendingUpdate = null
+            downloadAndInstallUpdate(pending)
         }
     }
 
