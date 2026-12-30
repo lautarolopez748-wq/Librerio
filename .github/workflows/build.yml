@@ -36,6 +36,7 @@ jobs:
         run: echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/librerio.keystore"
 
       - name: Build debug APK
+        if: ${{ !contains(github.event.head_commit.message, '[pre-release]') }}
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/librerio.keystore
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -44,17 +45,20 @@ jobs:
         run: gradle assembleDebug -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
 
       - name: Prepare APK
+        if: ${{ !contains(github.event.head_commit.message, '[pre-release]') }}
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/debug/*.apk dist/Librerio-debug.apk
 
       - name: Upload APK artifact
+        if: ${{ !contains(github.event.head_commit.message, '[pre-release]') }}
         uses: actions/upload-artifact@v4
         with:
           name: Librerio-debug-apk
           path: dist/Librerio-debug.apk
 
       - name: Publish latest release
+        if: ${{ !contains(github.event.head_commit.message, '[pre-release]') }}
         uses: ncipollo/release-action@v1
         with:
           tag: latest
@@ -68,3 +72,42 @@ jobs:
             versionCode: ${{ github.run_number }}
             versionName: 1.0.${{ github.run_number }}
             Descargá `Librerio-debug.apk` e instalalo en tu teléfono (Android 7.0+).
+
+      - name: Build release APK
+        if: ${{ contains(github.event.head_commit.message, '[pre-release]') }}
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/librerio.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
+
+      - name: Prepare release APK
+        if: ${{ contains(github.event.head_commit.message, '[pre-release]') }}
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/*.apk dist/Librerio-release.apk
+
+      - name: Upload release APK artifact
+        if: ${{ contains(github.event.head_commit.message, '[pre-release]') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Librerio-release-apk
+          path: dist/Librerio-release.apk
+
+      - name: Publish pre-release
+        if: ${{ contains(github.event.head_commit.message, '[pre-release]') }}
+        uses: ncipollo/release-action@v1
+        with:
+          tag: v1.0.${{ github.run_number }}-pre
+          name: "Librerio 1.0.${{ github.run_number }} (pre-release)"
+          commit: ${{ github.sha }}
+          prerelease: true
+          makeLatest: false
+          artifacts: "dist/Librerio-release.apk"
+          body: |
+            APK release de prueba (pre-release) generado automáticamente desde `main`.
+            versionCode: ${{ github.run_number }}
+            versionName: 1.0.${{ github.run_number }}
+            Incluye la Etapa 1 de integridad de descargas.
+            Descargá `Librerio-release.apk` e instalalo en tu teléfono (Android 7.0+).

@@ -25,6 +25,7 @@ import com.bibliotecadenoe.app.BuildConfig
 import com.bibliotecadenoe.app.R
 import com.bibliotecadenoe.app.data.Book
 import com.bibliotecadenoe.app.data.BookDeduplicator
+import com.bibliotecadenoe.app.data.BookDownloadCoordinator
 import com.bibliotecadenoe.app.data.BookRepository
 import com.bibliotecadenoe.app.data.SearchCriteria
 import com.bibliotecadenoe.app.data.SearchEngine
@@ -87,6 +88,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        BookDownloadCoordinator.init(applicationContext)
 
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayShowTitleEnabled(false)

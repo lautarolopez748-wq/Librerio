@@ -1,15 +1,12 @@
 package com.bibliotecadenoe.app.ui
 
 import android.Manifest
-import android.app.DownloadManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -21,13 +18,18 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import coil.load
 import com.bibliotecadenoe.app.R
+import com.bibliotecadenoe.app.data.BookDownloadCoordinator
+import com.bibliotecadenoe.app.data.BookDownloadStatus
+import com.bibliotecadenoe.app.data.BookDownloadUiState
 import com.bibliotecadenoe.app.data.DriveFile
 import com.bibliotecadenoe.app.data.DriveUtils
+import com.bibliotecadenoe.app.data.FileNameResolver
 import com.bibliotecadenoe.app.data.LectulandiaRepository
 import com.bibliotecadenoe.app.databinding.ActivityDetailBinding
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -37,6 +39,15 @@ class DetailActivity : AppCompatActivity() {
 
     private var pendingDownloadUrl: String? = null
     private var pendingDownloadName: String? = null
+
+    private data class FileRowViews(
+        val nameView: TextView,
+        val iconView: TextView,
+        val statusView: TextView
+    )
+
+    private val rowViews = mutableMapOf<String, FileRowViews>()
+    private var latestDownloadStates: Map<String, BookDownloadUiState> = emptyMap()
 
     private val requestStoragePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -93,6 +104,7 @@ class DetailActivity : AppCompatActivity() {
             binding.detailCategories.addView(chip)
         }
 
+        observeDownloads()
         renderDownloads(downloadUrls, downloadLabels, title, postUrl)
 
         val currentBook = com.bibliotecadenoe.app.data.Book(
@@ -138,6 +150,7 @@ class DetailActivity : AppCompatActivity() {
 
     private fun renderDownloads(urls: List<String>, labels: List<String>, bookTitle: String, postUrl: String) {
         binding.downloadContainer.removeAllViews()
+        rowViews.clear()
 
         if (urls.isEmpty() && postUrl.contains("lectulandia.com")) {
             resolveLectulandia(postUrl, bookTitle)
@@ -272,6 +285,7 @@ class DetailActivity : AppCompatActivity() {
     private fun showResolvedFiles(files: List<DriveFile>) {
         binding.downloadProgress.visibility = View.GONE
         binding.downloadContainer.removeAllViews()
+        rowViews.clear()
 
         if (files.isEmpty()) {
             binding.noDownloadText.text = getString(R.string.no_files_found)
@@ -310,8 +324,7 @@ class DetailActivity : AppCompatActivity() {
         }
 
         val iconBox = TextView(context).apply {
-            val ext = file.name.substringAfterLast('.', "PDF").uppercase().take(4)
-            text = if (ext.length in 2..4) ext else "PDF"
+            text = badgeText(file.name)
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(ContextCompat.getColor(context, R.color.white))
@@ -362,11 +375,94 @@ class DetailActivity : AppCompatActivity() {
         row.addView(action)
         card.addView(row)
 
+        rowViews[file.downloadUrl] = FileRowViews(
+            nameView = nameView,
+            iconView = iconBox,
+            statusView = hintView
+        )
+        bindRow(file.downloadUrl)
+
         card.setOnClickListener { enqueueDownload(file.downloadUrl, file.name) }
         return card
     }
 
+    private fun observeDownloads() {
+        BookDownloadCoordinator.init(applicationContext)
+        lifecycleScope.launch {
+            BookDownloadCoordinator.states.collect { states ->
+                latestDownloadStates = states
+                rowViews.keys.toList().forEach { url -> bindRow(url) }
+            }
+        }
+        lifecycleScope.launch {
+            BookDownloadCoordinator.events.collect { event ->
+                val message = statusMessage(
+                    BookDownloadUiState(event.status, event.detail, event.fileName)
+                )
+                Toast.makeText(this@DetailActivity, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun bindRow(url: String) {
+        val views = rowViews[url] ?: return
+        val state = latestDownloadStates[url]
+        views.statusView.text = statusMessage(state)
+        views.statusView.setTextColor(ContextCompat.getColor(this, statusColor(state)))
+        if (state?.status == BookDownloadStatus.VALIDATED && !state.fileName.isNullOrBlank()) {
+            views.nameView.text = state.fileName
+            views.iconView.text = badgeText(state.fileName)
+        }
+    }
+
+    private fun statusMessage(state: BookDownloadUiState?): String {
+        if (state == null) return getString(R.string.tap_to_download)
+        val detail = state.detail?.takeIf { it.isNotBlank() }
+        return when (state.status) {
+            BookDownloadStatus.DOWNLOADING -> getString(R.string.download_state_downloading)
+            BookDownloadStatus.COMPLETED -> getString(R.string.download_state_completed)
+            BookDownloadStatus.VALIDATED -> getString(
+                R.string.download_state_validated,
+                state.fileName ?: FileNameResolver.sanitizeFileName("")
+            )
+            BookDownloadStatus.FAILED -> if (detail != null) {
+                getString(R.string.download_state_failed_detail, detail)
+            } else {
+                getString(R.string.download_state_failed)
+            }
+            BookDownloadStatus.UNSUPPORTED_FORMAT -> if (detail != null) {
+                getString(R.string.download_state_unsupported_detail, detail)
+            } else {
+                getString(R.string.download_state_unsupported)
+            }
+            BookDownloadStatus.INVALID_SERVER_RESPONSE -> if (detail != null) {
+                getString(R.string.download_state_invalid_response_detail, detail)
+            } else {
+                getString(R.string.download_state_invalid_response)
+            }
+        }
+    }
+
+    private fun statusColor(state: BookDownloadUiState?): Int {
+        return when (state?.status) {
+            BookDownloadStatus.VALIDATED -> R.color.green_700
+            BookDownloadStatus.FAILED,
+            BookDownloadStatus.UNSUPPORTED_FORMAT,
+            BookDownloadStatus.INVALID_SERVER_RESPONSE -> R.color.accent
+            else -> R.color.text_secondary
+        }
+    }
+
+    private fun badgeText(name: String): String {
+        val ext = name.substringAfterLast('.', "").uppercase()
+        return if (ext == "PDF" || ext == "EPUB" || ext == "MOBI") ext else "LIB"
+    }
+
     private fun enqueueDownload(url: String, fileName: String) {
+        if (BookDownloadCoordinator.isActive(url)) {
+            Toast.makeText(this, R.string.download_in_progress, Toast.LENGTH_SHORT).show()
+            return
+        }
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
             val granted = ContextCompat.checkSelfPermission(
                 this,
@@ -384,46 +480,20 @@ class DetailActivity : AppCompatActivity() {
 
     private fun startDownload(url: String, fileName: String) {
         try {
-            val safeName = sanitizeFileName(fileName)
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setTitle(safeName)
-                .setDescription("Descargando en Librerio")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                .setAllowedOverMetered(true)
-                .setAllowedOverRoaming(true)
-                .addRequestHeader("User-Agent", "Mozilla/5.0")
-            val lower = safeName.lowercase()
-            when {
-                lower.endsWith(".pdf") -> request.setMimeType("application/pdf")
-                lower.endsWith(".epub") -> request.setMimeType("application/epub+zip")
-                lower.endsWith(".mobi") -> request.setMimeType("application/x-mobipocket-ebook")
+            if (BookDownloadCoordinator.isActive(url)) {
+                Toast.makeText(this, R.string.download_in_progress, Toast.LENGTH_SHORT).show()
+                return
             }
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeName)
-            val dm = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
-            dm.enqueue(request)
-            Toast.makeText(this, getString(R.string.download_started, safeName), Toast.LENGTH_SHORT).show()
+            val displayName = FileNameResolver.sanitizeFileName(fileName)
+            BookDownloadCoordinator.enqueue(applicationContext, url, displayName)
+            Toast.makeText(this, getString(R.string.download_started, displayName), Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             Toast.makeText(this, getString(R.string.download_failed) + ": ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
-    private fun guessFileName(url: String, label: String, bookTitle: String): String {
-        val fromUrl = Uri.parse(url).lastPathSegment.orEmpty()
-        val candidate = when {
-            fromUrl.contains('.') && !fromUrl.contains("download") -> fromUrl
-            label.isNotBlank() && label != getString(R.string.download) -> label
-            bookTitle.isNotBlank() -> bookTitle
-            else -> "libro"
-        }
-        return sanitizeFileName(candidate)
-    }
-
-    private fun sanitizeFileName(name: String): String {
-        var n = name.trim().ifBlank { "libro.pdf" }
-        n = n.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-        if (!n.contains('.')) n = "$n.pdf"
-        return n
-    }
+    private fun guessFileName(url: String, label: String, bookTitle: String): String =
+        FileNameResolver.suggestDisplayName(url, label, bookTitle)
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
